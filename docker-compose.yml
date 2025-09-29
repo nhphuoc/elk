@@ -1,0 +1,85 @@
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.14.3
+    container_name: elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - xpack.security.http.ssl.enabled=false
+      - ES_JAVA_OPTS=-Xms2048m -Xmx2048m   # limit heap to 512MB
+      - "ELASTIC_PASSWORD=elas@pas2025"
+      - TZ=Asia/Ho_Chi_Minh
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - ./elasticsearch/data:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+    healthcheck:
+      test: ["CMD", "curl", "-s", "http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=50s"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - elk
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.14.3
+    container_name: logstash
+    environment:
+      - "ELASTIC_USER=logstash_writer"
+      - "ELASTIC_PASSWORD=logstash@2025"
+      - TZ=Asia/Ho_Chi_Minh
+    volumes:
+      - ./logstash/config/logstash.yml:/usr/share/logstash/config/logstash.yml
+      - ./logstash/pipeline/:/usr/share/logstash/pipeline/
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - "5044:5044"
+    networks:
+      - elk
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.14.3
+    container_name: kibana
+    environment:
+      - "VIRTUAL_HOST=elk.phanmempanda.com"
+      - "VIRTUAL_NETWORK=nginx-proxy"
+      - "VIRTUAL_PORT=5601"
+      - "LETSENCRYPT_HOST=elk.phanmempanda.com"
+      - "LETSENCRYPT_EMAIL=it.nhphuoc@gmail.com"
+      - "TZ=Asia/Ho_Chi_Minh"
+    volumes:
+      - ./kibana/config/kibana.yml:/usr/share/kibana/config/kibana.yml
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - "5601:5601"
+    networks:
+      - elk
+      - nginx-proxy
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+  hlx-hau-giang-filebeat:
+    image: docker.elastic.co/beats/filebeat:8.15.3
+    container_name: hlx-hau-giang-filebeat
+    environment:
+      - TZ=Asia/Ho_Chi_Minh
+    user: root
+    volumes:
+      - /home/apps/hlx/filebeat/config/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - /home/apps/hlx/filebeat/data:/usr/share/filebeat/data
+      - /home/apps/hlx/logs:/usr/share/java-logs:ro
+      - /etc/localtime:/etc/localtime:ro
+    networks:
+      - elk
+    depends_on:
+      - logstash
+
+networks:
+  nginx-proxy:
+    external: true
+  elk:
+    driver: bridge
